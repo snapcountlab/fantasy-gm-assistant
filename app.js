@@ -8,16 +8,21 @@
 const MIN_WEEKS = 2;
 
 // Turns messy text like "10, abc, , 20, 15" into a clean array [10, 20, 15].
-// We split on commas, trim the spaces, and keep only pieces that are real
+// We split on commas AND spaces, and keep only pieces that are real
 // numbers. Junk like "abc" or empty slots is quietly skipped so the app
 // never crashes on a typo.
+// Splitting on spaces too means "10 20 30" works, and "14.2 pts" becomes
+// two pieces, "14.2" (kept) and "pts" (skipped), so scores copied from
+// fantasy apps just work.
 function parseScores(text) {
   // If someone passes nothing (or not text), treat it as "no scores".
   if (typeof text !== "string") {
     return [];
   }
 
-  const pieces = text.split(",");
+  // /[,\s]+/ is a "regular expression", a pattern for matching text.
+  // It means "one or more commas or whitespace characters in a row".
+  const pieces = text.split(/[,\s]+/);
   const scores = [];
 
   for (const piece of pieces) {
@@ -205,8 +210,157 @@ function runTests() {
   const halfTypo = calculateStats("12abc, 10, 20");
   test("half-typo is skipped", halfTypo.ok && halfTypo.stats.count === 2, halfTypo);
 
+  // 10. Scores copied from a fantasy app with "pts" attached.
+  const withPts = calculateStats("14.2 pts, 9.8 pts");
+  test("'pts' labels are ignored", withPts.ok && withPts.stats.count === 2 && isClose(withPts.stats.average, 12), withPts);
+
+  // 11. Spaces instead of commas.
+  const spaces = calculateStats("10 20 30");
+  test("space-separated scores work", spaces.ok && spaces.stats.count === 3, spaces);
+
+  // 12. Symbols stuck to numbers are still treated as typos.
+  const symbols = calculateStats("10!, 20, $15");
+  test("symbols stuck to numbers are skipped", !symbols.ok, symbols);
+
   console.log("--- " + passed + " of " + total + " tests passed ---");
   return passed === total;
 }
 
 runTests();
+
+// ---------------------------------------------------------------------------
+// Ticket 2: page wiring ("DOM" code)
+// The DOM (Document Object Model) is how JavaScript sees the HTML page:
+// every box and button becomes an object we can read from or write to.
+// Everything below only moves data between the page and calculateStats.
+// None of it does math.
+// ---------------------------------------------------------------------------
+
+// Example players for the "Try Example" button: one steady, one boom-or-bust,
+// so a new visitor instantly sees a clear contrast.
+const EXAMPLE_PLAYERS = {
+  A: {
+    name: "Steady RB",
+    scores: "12.4, 14.1, 11.8, 13.5, 12.9",
+    note: "Good workload, safe matchup",
+  },
+  B: {
+    name: "Boom/Bust WR",
+    scores: "4.2, 26.8, 5.5, 22.1, 7.0",
+    note: "Deep threat vs. weak secondary",
+  },
+};
+
+// Rounds a number to 1 decimal place for display only.
+// The math above stays exact; we only tidy it up when showing it.
+function formatNumber(value) {
+  return value.toFixed(1);
+}
+
+// Reads one player's three inputs. "letter" is "A" or "B", which matches
+// the ids in index.html (for example "name-A" and "scores-B").
+function readPlayerInput(letter) {
+  const name = document.getElementById("name-" + letter).value.trim();
+  return {
+    // If the name box is blank, fall back to "Player A" / "Player B".
+    name: name === "" ? "Player " + letter : name,
+    scores: document.getElementById("scores-" + letter).value,
+    note: document.getElementById("note-" + letter).value.trim(),
+  };
+}
+
+// Finds which goal radio button is checked and returns its label text.
+function readGoal() {
+  const checked = document.querySelector('input[name="goal"]:checked');
+  // The label sits right around the radio button in index.html.
+  return checked.parentElement.textContent.trim();
+}
+
+// Small helper: creates an element with some text inside it.
+// We use textContent (not innerHTML) on purpose: whatever the user typed is
+// shown as plain text, so typing something like <script> can't run code.
+function makeElement(tag, text) {
+  const element = document.createElement(tag);
+  element.textContent = text;
+  return element;
+}
+
+// Builds the stats block for one player and returns it.
+function buildPlayerResult(player, stats) {
+  const section = document.createElement("section");
+  section.appendChild(makeElement("h3", player.name));
+
+  if (player.note !== "") {
+    section.appendChild(makeElement("p", "Matchup note: " + player.note));
+  }
+
+  const list = document.createElement("ul");
+  list.appendChild(makeElement("li", "Weeks counted: " + stats.count));
+  list.appendChild(makeElement("li", "Average: " + formatNumber(stats.average) + " pts"));
+  list.appendChild(makeElement("li", "Floor (worst week): " + formatNumber(stats.floor) + " pts"));
+  list.appendChild(makeElement("li", "Ceiling (best week): " + formatNumber(stats.ceiling) + " pts"));
+  list.appendChild(
+    makeElement("li", "Standard deviation (how much scores swing): " + formatNumber(stats.stdDev) + " pts")
+  );
+  section.appendChild(list);
+
+  return section;
+}
+
+// Shows an error message and wipes old results so they can't be mistaken
+// for the answer to the new input.
+function showError(message) {
+  document.getElementById("error-message").textContent = message;
+  document.getElementById("results").replaceChildren();
+}
+
+// Runs when "Compare Players" is clicked.
+function comparePlayers() {
+  const playerA = readPlayerInput("A");
+  const playerB = readPlayerInput("B");
+  const goal = readGoal();
+
+  // Reuse the Ticket 1 engine. It never crashes; it returns ok or an error.
+  const resultA = calculateStats(playerA.scores);
+  const resultB = calculateStats(playerB.scores);
+
+  // Stop at the first problem and say exactly which player it was.
+  if (!resultA.ok) {
+    showError(playerA.name + ": " + resultA.error);
+    return;
+  }
+  if (!resultB.ok) {
+    showError(playerB.name + ": " + resultB.error);
+    return;
+  }
+
+  // Both are valid: clear any old error and draw the results.
+  document.getElementById("error-message").textContent = "";
+
+  const results = document.getElementById("results");
+  results.replaceChildren(); // remove the previous comparison first
+  results.appendChild(makeElement("h2", "Results"));
+  results.appendChild(makeElement("p", "Your goal: " + goal));
+  results.appendChild(buildPlayerResult(playerA, resultA.stats));
+  results.appendChild(buildPlayerResult(playerB, resultB.stats));
+}
+
+// Copies one example player into that player's input boxes.
+function fillPlayer(letter, example) {
+  document.getElementById("name-" + letter).value = example.name;
+  document.getElementById("scores-" + letter).value = example.scores;
+  document.getElementById("note-" + letter).value = example.note;
+}
+
+// Runs when "Try Example" is clicked: fill both players, then compare
+// right away so a new visitor sees results in one click.
+function tryExample() {
+  fillPlayer("A", EXAMPLE_PLAYERS.A);
+  fillPlayer("B", EXAMPLE_PLAYERS.B);
+  comparePlayers();
+}
+
+// Connect the buttons to the functions above.
+// addEventListener means "when this button is clicked, run this function".
+document.getElementById("compare-button").addEventListener("click", comparePlayers);
+document.getElementById("example-button").addEventListener("click", tryExample);

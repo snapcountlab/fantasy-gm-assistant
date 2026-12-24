@@ -73,6 +73,14 @@ h3 {
 }
 
 /* ---------- Cards ---------- */
+/* overflow-wrap: anywhere lets very long names, notes or links with no
+   spaces wrap onto the next line instead of sticking out sideways. */
+.card,
+#verdict,
+#error-message {
+  overflow-wrap: anywhere;
+}
+
 .card {
   background: var(--card);
   border: 1px solid var(--border);
@@ -87,7 +95,9 @@ h3 {
    Used for both the input cards and the result cards. */
 .card-row {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  /* minmax(0, 1fr) instead of plain 1fr lets a column shrink below its
+     longest word, so one giant name can't push the page wider than the screen. */
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 16px;
   margin-bottom: 16px;
 }
@@ -259,7 +269,7 @@ button:focus-visible {
    or less. One column instead of two = cards stack, no sideways scrolling. */
 @media (max-width: 640px) {
   .card-row {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   h1 {

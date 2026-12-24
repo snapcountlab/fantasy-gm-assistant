@@ -26,9 +26,10 @@
         <!-- Player A. The ids end in "-A" so app.js can find them with the letter. -->
         <fieldset class="card">
           <legend>Player A</legend>
+          <!-- maxlength caps how much can be typed, so names and notes stay readable. -->
           <label>
             Player name (optional)
-            <input type="text" id="name-A" placeholder="e.g. Steady RB">
+            <input type="text" id="name-A" maxlength="40" placeholder="e.g. Steady RB">
           </label>
           <label>
             Weekly scores, separated by commas
@@ -36,7 +37,7 @@
           </label>
           <label>
             Matchup note (optional)
-            <input type="text" id="note-A" placeholder="e.g. Facing a top-5 run defense">
+            <input type="text" id="note-A" maxlength="120" placeholder="e.g. Facing a top-5 run defense">
           </label>
         </fieldset>
 
@@ -45,7 +46,7 @@
           <legend>Player B</legend>
           <label>
             Player name (optional)
-            <input type="text" id="name-B" placeholder="e.g. Boom/Bust WR">
+            <input type="text" id="name-B" maxlength="40" placeholder="e.g. Boom/Bust WR">
           </label>
           <label>
             Weekly scores, separated by commas
@@ -53,7 +54,7 @@
           </label>
           <label>
             Matchup note (optional)
-            <input type="text" id="note-B" placeholder="e.g. Deep threat vs. weak secondary">
+            <input type="text" id="note-B" maxlength="120" placeholder="e.g. Deep threat vs. weak secondary">
           </label>
         </fieldset>
       </div>

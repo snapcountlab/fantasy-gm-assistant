@@ -274,9 +274,10 @@ function generateVerdict(playerA, playerB, statsA, statsB, goal) {
 
 // ---------------------------------------------------------------------------
 // Console tests
-// Open index.html in Chrome, press F12, and look at the Console tab.
-// Every line should say PASS. You can also call calculateStats("...")
-// yourself in the Console to try your own inputs.
+// These don't run automatically, so visitors get a clean Console.
+// To run them: open the site in Chrome, press F12, click Console, type
+// runTests() and press Enter. Every line should say PASS. You can also
+// call calculateStats("...") yourself to try your own inputs.
 // ---------------------------------------------------------------------------
 
 // Decimals can be off by a tiny amount (0.1 + 0.2 = 0.30000000000000004),
@@ -418,7 +419,6 @@ function runTests() {
   return passed === total;
 }
 
-runTests();
 
 // ---------------------------------------------------------------------------
 // Ticket 2: page wiring ("DOM" code)

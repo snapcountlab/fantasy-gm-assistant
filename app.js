@@ -152,12 +152,6 @@ function pickWinner(a, b, goal) {
         ? { winner: a, loser: b, reason: "floor" }
         : { winner: b, loser: a, reason: "floor" };
     }
-    // Rule 2 (tiebreak): lower standard deviation = more consistent.
-    if (a.stats.stdDev !== b.stats.stdDev) {
-      return a.stats.stdDev < b.stats.stdDev
-        ? { winner: a, loser: b, reason: "consistency" }
-        : { winner: b, loser: a, reason: "consistency" };
-    }
   } else {
     // Goal is "ceiling". Rule 1: higher ceiling (best week) wins.
     const ceilingGap = a.stats.ceiling - b.stats.ceiling;
@@ -168,11 +162,21 @@ function pickWinner(a, b, goal) {
     }
   }
 
-  // Last tiebreak for both goals: higher average.
+  // Tiebreak for both goals: higher average.
+  // Why average before consistency? If two worst weeks are about equal,
+  // the extra "swing" of the higher-average player is all upside, not risk.
   if (a.stats.average !== b.stats.average) {
     return a.stats.average > b.stats.average
       ? { winner: a, loser: b, reason: "average" }
       : { winner: b, loser: a, reason: "average" };
+  }
+
+  // Last tiebreak, for Safe Floor only: lower standard deviation wins
+  // (more consistent), since floor and average are both tied.
+  if (goal === "floor" && a.stats.stdDev !== b.stats.stdDev) {
+    return a.stats.stdDev < b.stats.stdDev
+      ? { winner: a, loser: b, reason: "consistency" }
+      : { winner: b, loser: a, reason: "consistency" };
   }
 
   // Every rule came out even.
@@ -180,7 +184,7 @@ function pickWinner(a, b, goal) {
 }
 
 // Writes the sentence that explains WHY the winner won.
-function explainReason(winner, loser, reason) {
+function explainReason(winner, loser, reason, goal) {
   const w = winner.player.name;
   const l = loser.player.name;
   const ws = winner.stats;
@@ -195,19 +199,23 @@ function explainReason(winner, loser, reason) {
       round2(ls.ceiling) + " for " + l + ".";
   }
   if (reason === "consistency") {
-    return "Their floors are nearly tied (" + round2(ws.floor) + " vs. " + round2(ls.floor) +
-      "), so the tiebreaker is consistency: " + w + "'s scores swing by " +
+    return "Their floors and averages are tied, so the tiebreaker is consistency: " + w + "'s scores swing by " +
       round2(ws.stdDev) + " points vs. " + round2(ls.stdDev) + " for " + l + ".";
   }
-  // reason === "average"
-  return "The key numbers are nearly tied, so the tiebreaker is average: " + w +
+  // reason === "average": say which number was tied, based on the goal.
+  const tiedNumber = goal === "floor"
+    ? "worst weeks are nearly tied (" + round2(ws.floor) + " vs. " + round2(ls.floor) + ")"
+    : "best weeks are nearly tied (" + round2(ws.ceiling) + " vs. " + round2(ls.ceiling) + ")";
+  return "Their " + tiedNumber + ", so the tiebreaker is average: " + w +
     " scores " + round2(ws.average) + " points a week vs. " + round2(ls.average) +
     " for " + l + ".";
 }
 
 // Writes the sentence saying whether the winner is the steady one or the
 // risky one, so the user knows what kind of week to expect.
-function describeConsistency(winner, loser) {
+// floorsTied is true when the floors were about equal, which means any
+// extra swing from the winner can only go UP from that floor.
+function describeConsistency(winner, loser, floorsTied) {
   const w = winner.player.name;
   const wSwing = round2(winner.stats.stdDev);
   const lSwing = round2(loser.stats.stdDev);
@@ -215,6 +223,10 @@ function describeConsistency(winner, loser) {
   if (winner.stats.stdDev < loser.stats.stdDev) {
     return w + " is also the steadier option (scores swing by " + wSwing +
       " points a week vs. " + lSwing + ").";
+  }
+  if (winner.stats.stdDev > loser.stats.stdDev && floorsTied) {
+    return w + " swings more (" + wSwing + " points a week vs. " + lSwing +
+      "), but with the same worst week, that swing is mostly upside.";
   }
   if (winner.stats.stdDev > loser.stats.stdDev) {
     return "Heads up: " + w + " is the more boom-or-bust player (scores swing by " +
@@ -240,13 +252,14 @@ function generateVerdict(playerA, playerB, statsA, statsB, goal) {
 
   const sentences = [
     goalText + " Start " + result.winner.player.name + ".",
-    explainReason(result.winner, result.loser, result.reason),
+    explainReason(result.winner, result.loser, result.reason, goal),
   ];
 
   // If consistency was already the tiebreaker, the reason sentence covered
   // it, so we skip this one to avoid saying the same thing twice.
   if (result.reason !== "consistency") {
-    sentences.push(describeConsistency(result.winner, result.loser));
+    const floorsTied = goal === "floor" && result.reason === "average";
+    sentences.push(describeConsistency(result.winner, result.loser, floorsTied));
   }
 
   // Mention the winner's matchup note if they gave one. We just repeat what
@@ -382,17 +395,23 @@ function runTests() {
   const swapped = generateVerdict(boom, steady, boomStats, steadyStats, "floor");
   test("swapping A and B gives same pick", swapped.includes("Start Steady RB"), swapped);
 
-  // 16. Floors within 0.5 -> tiebreak on consistency.
-  const tieA = calculateStats("10, 10, 10").stats;  // floor 10, no swing
-  const tieB = calculateStats("10.3, 20, 30").stats; // floor 10.3, big swing
+  // 16. Floors within 0.5 -> higher average wins (S's bug report).
+  const tieA = calculateStats("10, 10, 10").stats;   // floor 10, avg 10
+  const tieB = calculateStats("10.3, 20, 30").stats; // floor 10.3, avg 20.1
   const tieVerdict = generateVerdict(steady, boom, tieA, tieB, "floor");
-  test("floor tie uses consistency", tieVerdict.includes("Start Steady RB") && tieVerdict.includes("tiebreaker is consistency"), tieVerdict);
+  test("floor tie uses average first", tieVerdict.includes("Start Boom/Bust WR") && tieVerdict.includes("tiebreaker is average") && tieVerdict.includes("mostly upside"), tieVerdict);
 
-  // 17. Identical players -> honest "too close to call".
+  // 17. Floors AND averages tied -> more consistent player wins.
+  const evenA = calculateStats("10, 20").stats;     // floor 10, avg 15, swing 5
+  const evenB = calculateStats("10, 15, 20").stats; // floor 10, avg 15, swing 4.08
+  const evenVerdict = generateVerdict(steady, boom, evenA, evenB, "floor");
+  test("floor + average tie uses consistency", evenVerdict.includes("Start Boom/Bust WR") && evenVerdict.includes("tiebreaker is consistency"), evenVerdict);
+
+  // 18. Identical players -> honest "too close to call".
   const same = generateVerdict(steady, boom, steadyStats, steadyStats, "ceiling");
   test("identical players are too close to call", same.includes("too close to call"), same);
 
-  // 18. Numbers are quoted with 2 decimals.
+  // 19. Numbers are quoted with 2 decimals.
   test("verdict uses 2 decimals", floorVerdict.includes("11.80") && floorVerdict.includes("4.20"), floorVerdict);
 
   console.log("--- " + passed + " of " + total + " tests passed ---");

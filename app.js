@@ -122,6 +122,144 @@ function calculateStats(text) {
 }
 
 // ---------------------------------------------------------------------------
+// Ticket 3: rule-based analyst verdict
+// Turns the calculated numbers into a short recommendation using plain
+// if/else rules. It only quotes numbers that calculateStats produced. It
+// never invents stats or outside NFL facts, so the advice is always honest.
+// ---------------------------------------------------------------------------
+
+// If two floors (or ceilings) are within this many points, we call it a tie,
+// because half a point is just noise, not a real difference.
+const TIE_MARGIN = 0.5;
+
+// Rounds to 2 decimals for the verdict sentences, e.g. 11.8 -> "11.80".
+function round2(value) {
+  return value.toFixed(2);
+}
+
+// Decides who wins and why, but doesn't write any sentences yet.
+// Returns { winner, loser, reason } or null if the players are identical
+// on every rule. Keeping "decide" separate from "write" keeps each part small.
+//
+// "a" and "b" each look like { player, stats } so the winner's name, note
+// and numbers travel together.
+function pickWinner(a, b, goal) {
+  if (goal === "floor") {
+    // Rule 1: higher floor (best "worst week") wins.
+    const floorGap = a.stats.floor - b.stats.floor;
+    if (Math.abs(floorGap) > TIE_MARGIN) {
+      return floorGap > 0
+        ? { winner: a, loser: b, reason: "floor" }
+        : { winner: b, loser: a, reason: "floor" };
+    }
+    // Rule 2 (tiebreak): lower standard deviation = more consistent.
+    if (a.stats.stdDev !== b.stats.stdDev) {
+      return a.stats.stdDev < b.stats.stdDev
+        ? { winner: a, loser: b, reason: "consistency" }
+        : { winner: b, loser: a, reason: "consistency" };
+    }
+  } else {
+    // Goal is "ceiling". Rule 1: higher ceiling (best week) wins.
+    const ceilingGap = a.stats.ceiling - b.stats.ceiling;
+    if (Math.abs(ceilingGap) > TIE_MARGIN) {
+      return ceilingGap > 0
+        ? { winner: a, loser: b, reason: "ceiling" }
+        : { winner: b, loser: a, reason: "ceiling" };
+    }
+  }
+
+  // Last tiebreak for both goals: higher average.
+  if (a.stats.average !== b.stats.average) {
+    return a.stats.average > b.stats.average
+      ? { winner: a, loser: b, reason: "average" }
+      : { winner: b, loser: a, reason: "average" };
+  }
+
+  // Every rule came out even.
+  return null;
+}
+
+// Writes the sentence that explains WHY the winner won.
+function explainReason(winner, loser, reason) {
+  const w = winner.player.name;
+  const l = loser.player.name;
+  const ws = winner.stats;
+  const ls = loser.stats;
+
+  if (reason === "floor") {
+    return w + "'s worst week was " + round2(ws.floor) + " points, compared to " +
+      round2(ls.floor) + " for " + l + ".";
+  }
+  if (reason === "ceiling") {
+    return w + "'s best week was " + round2(ws.ceiling) + " points, compared to " +
+      round2(ls.ceiling) + " for " + l + ".";
+  }
+  if (reason === "consistency") {
+    return "Their floors are nearly tied (" + round2(ws.floor) + " vs. " + round2(ls.floor) +
+      "), so the tiebreaker is consistency: " + w + "'s scores swing by " +
+      round2(ws.stdDev) + " points vs. " + round2(ls.stdDev) + " for " + l + ".";
+  }
+  // reason === "average"
+  return "The key numbers are nearly tied, so the tiebreaker is average: " + w +
+    " scores " + round2(ws.average) + " points a week vs. " + round2(ls.average) +
+    " for " + l + ".";
+}
+
+// Writes the sentence saying whether the winner is the steady one or the
+// risky one, so the user knows what kind of week to expect.
+function describeConsistency(winner, loser) {
+  const w = winner.player.name;
+  const wSwing = round2(winner.stats.stdDev);
+  const lSwing = round2(loser.stats.stdDev);
+
+  if (winner.stats.stdDev < loser.stats.stdDev) {
+    return w + " is also the steadier option (scores swing by " + wSwing +
+      " points a week vs. " + lSwing + ").";
+  }
+  if (winner.stats.stdDev > loser.stats.stdDev) {
+    return "Heads up: " + w + " is the more boom-or-bust player (scores swing by " +
+      wSwing + " points a week vs. " + lSwing + "), so expect some risk.";
+  }
+  return "Both players are equally consistent (scores swing by " + wSwing + " points a week).";
+}
+
+// Main verdict function. Returns 2-4 sentences as one string.
+// goal is "floor" or "ceiling" (the value of the radio button).
+function generateVerdict(playerA, playerB, statsA, statsB, goal) {
+  const a = { player: playerA, stats: statsA };
+  const b = { player: playerB, stats: statsB };
+  const goalText = goal === "floor" ? "Need a safe floor?" : "Need a boom ceiling?";
+
+  const result = pickWinner(a, b, goal);
+
+  // Identical numbers: be honest instead of pretending one is better.
+  if (result === null) {
+    return goalText + " This one is too close to call: both players have the same " +
+      "floor, ceiling and average in the weeks you entered. Go with the better matchup.";
+  }
+
+  const sentences = [
+    goalText + " Start " + result.winner.player.name + ".",
+    explainReason(result.winner, result.loser, result.reason),
+  ];
+
+  // If consistency was already the tiebreaker, the reason sentence covered
+  // it, so we skip this one to avoid saying the same thing twice.
+  if (result.reason !== "consistency") {
+    sentences.push(describeConsistency(result.winner, result.loser));
+  }
+
+  // Mention the winner's matchup note if they gave one. We just repeat what
+  // the user typed. We don't try to judge it, because we have no data on it.
+  if (result.winner.player.note !== "") {
+    sentences.push("Your matchup note for " + result.winner.player.name + ": \"" +
+      result.winner.player.note + "\".");
+  }
+
+  return sentences.join(" ");
+}
+
+// ---------------------------------------------------------------------------
 // Console tests
 // Open index.html in Chrome, press F12, and look at the Console tab.
 // Every line should say PASS. You can also call calculateStats("...")
@@ -222,6 +360,41 @@ function runTests() {
   const symbols = calculateStats("10!, 20, $15");
   test("symbols stuck to numbers are skipped", !symbols.ok, symbols);
 
+  // Verdict tests use the "Try Example" players.
+  const steady = { name: "Steady RB", note: "Good workload" };
+  const boom = { name: "Boom/Bust WR", note: "" };
+  const steadyStats = calculateStats("12.4, 14.1, 11.8, 13.5, 12.9").stats;
+  const boomStats = calculateStats("4.2, 26.8, 5.5, 22.1, 7.0").stats;
+
+  // 13. Safe floor goal picks the steady player.
+  const floorVerdict = generateVerdict(steady, boom, steadyStats, boomStats, "floor");
+  test("floor goal picks higher floor", floorVerdict.includes("Start Steady RB"), floorVerdict);
+
+  // 14. Boom ceiling goal picks the boom player, and warns about risk.
+  const ceilingVerdict = generateVerdict(steady, boom, steadyStats, boomStats, "ceiling");
+  test(
+    "ceiling goal picks higher ceiling",
+    ceilingVerdict.includes("Start Boom/Bust WR") && ceilingVerdict.includes("boom-or-bust"),
+    ceilingVerdict
+  );
+
+  // 15. Order of players doesn't change the answer.
+  const swapped = generateVerdict(boom, steady, boomStats, steadyStats, "floor");
+  test("swapping A and B gives same pick", swapped.includes("Start Steady RB"), swapped);
+
+  // 16. Floors within 0.5 -> tiebreak on consistency.
+  const tieA = calculateStats("10, 10, 10").stats;  // floor 10, no swing
+  const tieB = calculateStats("10.3, 20, 30").stats; // floor 10.3, big swing
+  const tieVerdict = generateVerdict(steady, boom, tieA, tieB, "floor");
+  test("floor tie uses consistency", tieVerdict.includes("Start Steady RB") && tieVerdict.includes("tiebreaker is consistency"), tieVerdict);
+
+  // 17. Identical players -> honest "too close to call".
+  const same = generateVerdict(steady, boom, steadyStats, steadyStats, "ceiling");
+  test("identical players are too close to call", same.includes("too close to call"), same);
+
+  // 18. Numbers are quoted with 2 decimals.
+  test("verdict uses 2 decimals", floorVerdict.includes("11.80") && floorVerdict.includes("4.20"), floorVerdict);
+
   console.log("--- " + passed + " of " + total + " tests passed ---");
   return passed === total;
 }
@@ -276,6 +449,19 @@ function readGoal() {
   return checked.parentElement.textContent.trim();
 }
 
+// Returns the goal as a short code, "floor" or "ceiling" (the radio
+// button's value), which is what generateVerdict's if/else checks.
+function readGoalValue() {
+  return document.querySelector('input[name="goal"]:checked').value;
+}
+
+// Empties the verdict and the stats. The #verdict and #player-stats boxes
+// themselves stay on the page; only what's inside them is removed.
+function clearResults() {
+  document.getElementById("verdict").replaceChildren();
+  document.getElementById("player-stats").replaceChildren();
+}
+
 // Small helper: creates an element with some text inside it.
 // We use textContent (not innerHTML) on purpose: whatever the user typed is
 // shown as plain text, so typing something like <script> can't run code.
@@ -311,7 +497,7 @@ function buildPlayerResult(player, stats) {
 // for the answer to the new input.
 function showError(message) {
   document.getElementById("error-message").textContent = message;
-  document.getElementById("results").replaceChildren();
+  clearResults();
 }
 
 // Runs when "Compare Players" is clicked.
@@ -337,12 +523,21 @@ function comparePlayers() {
   // Both are valid: clear any old error and draw the results.
   document.getElementById("error-message").textContent = "";
 
-  const results = document.getElementById("results");
-  results.replaceChildren(); // remove the previous comparison first
-  results.appendChild(makeElement("h2", "Results"));
-  results.appendChild(makeElement("p", "Your goal: " + goal));
-  results.appendChild(buildPlayerResult(playerA, resultA.stats));
-  results.appendChild(buildPlayerResult(playerB, resultB.stats));
+  clearResults(); // remove the previous comparison first
+
+  // The verdict goes first so the answer is the first thing you see.
+  const verdict = document.getElementById("verdict");
+  verdict.appendChild(makeElement("h2", "Analyst Verdict"));
+  verdict.appendChild(
+    makeElement("p", generateVerdict(playerA, playerB, resultA.stats, resultB.stats, readGoalValue()))
+  );
+
+  // Then the numbers behind it, so the user can check the verdict.
+  const stats = document.getElementById("player-stats");
+  stats.appendChild(makeElement("h2", "Stats"));
+  stats.appendChild(makeElement("p", "Your goal: " + goal));
+  stats.appendChild(buildPlayerResult(playerA, resultA.stats));
+  stats.appendChild(buildPlayerResult(playerB, resultB.stats));
 }
 
 // Copies one example player into that player's input boxes.
@@ -371,7 +566,7 @@ function clearAll() {
     document.getElementById("note-" + letter).value = "";
   }
   document.getElementById("error-message").textContent = "";
-  document.getElementById("results").replaceChildren();
+  clearResults();
 
   // Put the typing cursor back in the first box, ready for new input.
   document.getElementById("name-A").focus();

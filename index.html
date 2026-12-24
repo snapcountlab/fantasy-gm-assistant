@@ -6,84 +6,89 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Fantasy GM Assistant</title>
   <!-- A football emoji as the tab icon, so the browser stops asking for a missing favicon.ico. -->
+  <!-- All the styling lives in style.css. -->
+  <link rel="stylesheet" href="style.css">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏈</text></svg>">
 </head>
 <body>
-  <header>
-    <h1>Fantasy GM Assistant</h1>
-    <p>Paste two players' recent weekly scores to see who gives you a safer floor or a bigger boom ceiling.</p>
-    <!-- type="button" stops the browser from treating it like a form "submit". -->
-    <button type="button" id="example-button">Try Example</button>
-  </header>
+  <!-- "container" keeps everything in one centered column (see style.css). -->
+  <div class="container">
+    <header>
+      <h1>Fantasy GM Assistant</h1>
+      <p>Paste two players' recent weekly scores to see who gives you a safer floor or a bigger boom ceiling.</p>
+      <!-- type="button" stops the browser from treating it like a form "submit". -->
+      <button type="button" id="example-button" class="button-secondary">Try Example</button>
+    </header>
 
-  <main>
-    <!-- Player A. The ids end in "-A" so app.js can find them with the letter. -->
-    <fieldset>
-      <legend>Player A</legend>
-      <label>
-        Player name (optional)
-        <input type="text" id="name-A" placeholder="e.g. Steady RB">
-      </label>
-      <br>
-      <label>
-        Weekly scores, separated by commas
-        <input type="text" id="scores-A" placeholder="e.g. 12.4, 14.1, 11.8, 13.5">
-      </label>
-      <br>
-      <label>
-        Matchup note (optional)
-        <input type="text" id="note-A" placeholder="e.g. Facing a top-5 run defense">
-      </label>
-    </fieldset>
+    <main>
+      <!-- "card-row" puts Player A and Player B side by side on wide screens. -->
+      <div class="card-row">
+        <!-- Player A. The ids end in "-A" so app.js can find them with the letter. -->
+        <fieldset class="card">
+          <legend>Player A</legend>
+          <label>
+            Player name (optional)
+            <input type="text" id="name-A" placeholder="e.g. Steady RB">
+          </label>
+          <label>
+            Weekly scores, separated by commas
+            <input type="text" id="scores-A" placeholder="e.g. 12.4, 14.1, 11.8, 13.5">
+          </label>
+          <label>
+            Matchup note (optional)
+            <input type="text" id="note-A" placeholder="e.g. Facing a top-5 run defense">
+          </label>
+        </fieldset>
 
-    <!-- Player B: same three inputs, ids end in "-B". -->
-    <fieldset>
-      <legend>Player B</legend>
-      <label>
-        Player name (optional)
-        <input type="text" id="name-B" placeholder="e.g. Boom/Bust WR">
-      </label>
-      <br>
-      <label>
-        Weekly scores, separated by commas
-        <input type="text" id="scores-B" placeholder="e.g. 4.2, 26.8, 5.5, 22.1">
-      </label>
-      <br>
-      <label>
-        Matchup note (optional)
-        <input type="text" id="note-B" placeholder="e.g. Deep threat vs. weak secondary">
-      </label>
-    </fieldset>
+        <!-- Player B: same three inputs, ids end in "-B". -->
+        <fieldset class="card">
+          <legend>Player B</legend>
+          <label>
+            Player name (optional)
+            <input type="text" id="name-B" placeholder="e.g. Boom/Bust WR">
+          </label>
+          <label>
+            Weekly scores, separated by commas
+            <input type="text" id="scores-B" placeholder="e.g. 4.2, 26.8, 5.5, 22.1">
+          </label>
+          <label>
+            Matchup note (optional)
+            <input type="text" id="note-B" placeholder="e.g. Deep threat vs. weak secondary">
+          </label>
+        </fieldset>
+      </div>
 
-    <!-- Radio buttons sharing name="goal" means only one can be picked at a time. -->
-    <fieldset>
-      <legend>What do you need this week?</legend>
-      <label>
-        <input type="radio" name="goal" value="floor" checked>
-        Need a Safe Floor (Favored to win)
-      </label>
-      <br>
-      <label>
-        <input type="radio" name="goal" value="ceiling">
-        Need a Boom Ceiling (Underdog / need upside)
-      </label>
-    </fieldset>
+      <!-- Radio buttons sharing name="goal" means only one can be picked at a time. -->
+      <fieldset class="goal">
+        <legend>What do you need this week?</legend>
+        <label>
+          <input type="radio" name="goal" value="floor" checked>
+          Need a Safe Floor (Favored to win)
+        </label>
+        <label>
+          <input type="radio" name="goal" value="ceiling">
+          Need a Boom Ceiling (Underdog / need upside)
+        </label>
+      </fieldset>
 
-    <button type="button" id="compare-button">Compare Players</button>
-    <!-- Wipes both players and the results so you can start fresh. -->
-    <button type="button" id="clear-button">Clear</button>
+      <div class="button-row">
+        <button type="button" id="compare-button" class="button-primary">Compare Players</button>
+        <!-- Wipes both players and the results so you can start fresh. -->
+        <button type="button" id="clear-button" class="button-outline">Clear</button>
+      </div>
 
-    <!-- role="alert" makes screen readers announce errors as soon as they appear. -->
-    <div id="error-message" role="alert"></div>
+      <!-- role="alert" makes screen readers announce errors as soon as they appear. -->
+      <div id="error-message" role="alert"></div>
 
-    <!-- Starts empty. app.js fills these in after a comparison. -->
-    <div id="results">
-      <!-- The recommendation goes on top so you see the answer first. -->
-      <div id="verdict"></div>
-      <!-- The numbers the verdict is based on. -->
-      <div id="player-stats"></div>
-    </div>
-  </main>
+      <!-- Starts empty. app.js fills these in after a comparison. -->
+      <div id="results">
+        <!-- The recommendation goes on top so you see the answer first. -->
+        <div id="verdict"></div>
+        <!-- The numbers the verdict is based on. -->
+        <div id="player-stats"></div>
+      </div>
+    </main>
+  </div>
 
   <!-- Loaded at the end of the body so every element above exists before app.js looks for it. -->
   <script src="app.js"></script>

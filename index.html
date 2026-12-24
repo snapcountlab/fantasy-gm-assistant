@@ -76,8 +76,13 @@
     <!-- role="alert" makes screen readers announce errors as soon as they appear. -->
     <div id="error-message" role="alert"></div>
 
-    <!-- Starts empty. app.js fills it in after a comparison. -->
-    <div id="results"></div>
+    <!-- Starts empty. app.js fills these in after a comparison. -->
+    <div id="results">
+      <!-- The recommendation goes on top so you see the answer first. -->
+      <div id="verdict"></div>
+      <!-- The numbers the verdict is based on. -->
+      <div id="player-stats"></div>
+    </div>
   </main>
 
   <!-- Loaded at the end of the body so every element above exists before app.js looks for it. -->

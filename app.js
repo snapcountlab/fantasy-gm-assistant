@@ -360,7 +360,25 @@ function tryExample() {
   comparePlayers();
 }
 
+// Runs when "Clear" is clicked: empties all six player boxes, the results
+// and any error, so you can type a new comparison without deleting by hand.
+// The goal choice is left alone on purpose: your situation this week
+// usually stays the same while you try different players.
+function clearAll() {
+  for (const letter of ["A", "B"]) {
+    document.getElementById("name-" + letter).value = "";
+    document.getElementById("scores-" + letter).value = "";
+    document.getElementById("note-" + letter).value = "";
+  }
+  document.getElementById("error-message").textContent = "";
+  document.getElementById("results").replaceChildren();
+
+  // Put the typing cursor back in the first box, ready for new input.
+  document.getElementById("name-A").focus();
+}
+
 // Connect the buttons to the functions above.
 // addEventListener means "when this button is clicked, run this function".
 document.getElementById("compare-button").addEventListener("click", comparePlayers);
 document.getElementById("example-button").addEventListener("click", tryExample);
+document.getElementById("clear-button").addEventListener("click", clearAll);

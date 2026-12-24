@@ -491,8 +491,33 @@ function makeElement(tag, text) {
 }
 
 // Builds the stats block for one player and returns it.
-function buildPlayerResult(player, stats) {
+// Decides if "mine" beats "theirs" for one stat.
+// higherIsBetter is true for average/floor/ceiling, false for swing
+// (less swing = more consistent). We compare the ROUNDED numbers the user
+// actually sees, so two values that both show "12.9" count as a tie and
+// neither gets highlighted.
+function isStatWinner(mine, theirs, higherIsBetter) {
+  const a = Number(formatNumber(mine));
+  const b = Number(formatNumber(theirs));
+  return higherIsBetter ? a > b : a < b;
+}
+
+// Makes one row of a stat card, like "Floor (worst week): 11.8 pts".
+// If this player wins the stat, the row gets the "stat-winner" class,
+// which style.css colors light green.
+function makeStatRow(label, value, isWinner) {
+  const row = makeElement("li", label + ": " + value);
+  if (isWinner) {
+    row.classList.add("stat-winner");
+  }
+  return row;
+}
+
+// Builds the stat card for one player. "other" is the opponent's stats,
+// needed only to decide which rows to highlight.
+function buildPlayerResult(player, stats, other) {
   const section = document.createElement("section");
+  section.classList.add("card");
   section.appendChild(makeElement("h3", player.name));
 
   if (player.note !== "") {
@@ -500,13 +525,15 @@ function buildPlayerResult(player, stats) {
   }
 
   const list = document.createElement("ul");
-  list.appendChild(makeElement("li", "Weeks counted: " + stats.count));
-  list.appendChild(makeElement("li", "Average: " + formatNumber(stats.average) + " pts"));
-  list.appendChild(makeElement("li", "Floor (worst week): " + formatNumber(stats.floor) + " pts"));
-  list.appendChild(makeElement("li", "Ceiling (best week): " + formatNumber(stats.ceiling) + " pts"));
-  list.appendChild(
-    makeElement("li", "Standard deviation (how much scores swing): " + formatNumber(stats.stdDev) + " pts")
-  );
+  list.appendChild(makeStatRow("Weeks counted", stats.count, false));
+  list.appendChild(makeStatRow("Average", formatNumber(stats.average) + " pts",
+    isStatWinner(stats.average, other.average, true)));
+  list.appendChild(makeStatRow("Floor (worst week)", formatNumber(stats.floor) + " pts",
+    isStatWinner(stats.floor, other.floor, true)));
+  list.appendChild(makeStatRow("Ceiling (best week)", formatNumber(stats.ceiling) + " pts",
+    isStatWinner(stats.ceiling, other.ceiling, true)));
+  list.appendChild(makeStatRow("Standard deviation (how much scores swing)", formatNumber(stats.stdDev) + " pts",
+    isStatWinner(stats.stdDev, other.stdDev, false)));
   section.appendChild(list);
 
   return section;
@@ -555,8 +582,13 @@ function comparePlayers() {
   const stats = document.getElementById("player-stats");
   stats.appendChild(makeElement("h2", "Stats"));
   stats.appendChild(makeElement("p", "Your goal: " + goal));
-  stats.appendChild(buildPlayerResult(playerA, resultA.stats));
-  stats.appendChild(buildPlayerResult(playerB, resultB.stats));
+
+  // The two cards go in one wrapper so CSS can place them side by side.
+  const cards = document.createElement("div");
+  cards.classList.add("card-row");
+  cards.appendChild(buildPlayerResult(playerA, resultA.stats, resultB.stats));
+  cards.appendChild(buildPlayerResult(playerB, resultB.stats, resultA.stats));
+  stats.appendChild(cards);
 }
 
 // Copies one example player into that player's input boxes.

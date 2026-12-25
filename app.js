@@ -563,6 +563,13 @@ function runTests() {
     gtdVerdict
   );
 
+  // Range bar position math (Ticket 7).
+  test("scale: min is 0%", percentOnScale(4, 4, 24) === 0);
+  test("scale: max is 100%", percentOnScale(24, 4, 24) === 100);
+  test("scale: middle is 50%", percentOnScale(14, 4, 24) === 50);
+  test("scale: no range is centered, not NaN", percentOnScale(10, 10, 10) === 50);
+  test("scale: negative scores work", percentOnScale(0, -10, 10) === 50);
+
   console.log("--- " + passed + " of " + total + " tests passed ---");
   return passed === total;
 }
@@ -661,6 +668,68 @@ function makeStatRow(label, value, isWinner) {
   return row;
 }
 
+// ---------------------------------------------------------------------------
+// Ticket 7: floor-to-ceiling range bar
+// Both bars use the SAME scale (lowest floor to highest ceiling of the two
+// players), so a longer bar really means a wider range of outcomes.
+// ---------------------------------------------------------------------------
+
+// Turns a score into a position from 0% (left end) to 100% (right end).
+// If min and max are equal (e.g. both players scored 10, 10, 10), there is
+// no range to spread over, and dividing by (max - min) would divide by zero,
+// so we just put everything in the middle.
+function percentOnScale(value, min, max) {
+  if (max === min) {
+    return 50;
+  }
+  return ((value - min) / (max - min)) * 100;
+}
+
+// Builds the range bar for one player.
+// sharedMin and sharedMax are the same for both cards.
+function buildRangeBar(stats, sharedMin, sharedMax) {
+  const floorPct = percentOnScale(stats.floor, sharedMin, sharedMax);
+  const ceilingPct = percentOnScale(stats.ceiling, sharedMin, sharedMax);
+  const averagePct = percentOnScale(stats.average, sharedMin, sharedMax);
+
+  const wrapper = document.createElement("div");
+  wrapper.classList.add("range");
+
+  // The gray track is the full shared scale.
+  const track = document.createElement("div");
+  track.classList.add("range-track");
+  // Screen readers can't "see" a bar, so describe it in words.
+  track.setAttribute("role", "img");
+  track.setAttribute("aria-label",
+    "Range from " + round2(stats.floor) + " to " + round2(stats.ceiling) +
+    " points, average " + round2(stats.average));
+
+  // The colored fill starts at the floor and is as wide as floor-to-ceiling.
+  const fill = document.createElement("div");
+  fill.classList.add("range-fill");
+  fill.style.left = floorPct + "%";
+  fill.style.width = (ceilingPct - floorPct) + "%";
+
+  // The dot sits at the average.
+  const marker = document.createElement("div");
+  marker.classList.add("range-avg");
+  marker.style.left = averagePct + "%";
+
+  track.appendChild(fill);
+  track.appendChild(marker);
+  wrapper.appendChild(track);
+
+  // Labels under the track.
+  const labels = document.createElement("div");
+  labels.classList.add("range-labels");
+  labels.appendChild(makeElement("span", "Floor " + round2(stats.floor)));
+  labels.appendChild(makeElement("span", "Avg " + round2(stats.average)));
+  labels.appendChild(makeElement("span", "Ceiling " + round2(stats.ceiling)));
+  wrapper.appendChild(labels);
+
+  return wrapper;
+}
+
 // Builds the stat card for one player. "other" is the opponent's stats,
 // needed only to decide which rows to highlight.
 function buildPlayerResult(player, stats, other) {
@@ -671,6 +740,11 @@ function buildPlayerResult(player, stats, other) {
   if (player.note !== "") {
     section.appendChild(makeElement("p", "Matchup note: " + player.note));
   }
+
+  // Shared scale across BOTH players, so the two bars line up.
+  const sharedMin = Math.min(stats.floor, other.floor);
+  const sharedMax = Math.max(stats.ceiling, other.ceiling);
+  section.appendChild(buildRangeBar(stats, sharedMin, sharedMax));
 
   const list = document.createElement("ul");
   list.appendChild(makeStatRow("Weeks counted", stats.count, false));

@@ -34,6 +34,10 @@ Fantasy GM Assistant helps fantasy football managers decide between two players,
 
 Open the site, press **F12** (or **Cmd + Option + J** on a Mac), go to the **Console** tab, type `runTests()` and press Enter. Every test should say `PASS`.
 
+## Changelog
+
+See [CHANGELOG.md](CHANGELOG.md) for everything built so far, ticket by ticket.
+
 ## Future Roadmap
 
 - **V1.5:** a visual floor-to-ceiling range bar, quick matchup/injury tags, and a percentile-based floor for longer score histories.

@@ -264,9 +264,14 @@ function detectInjuryStatus(note) {
     return "healthy";
   }
 
-  // Remove negated phrases so "not injured" doesn't match "injured".
-  const negations = ["not injured", "no injury", "no injuries", "not out"];
-  for (const phrase of negations) {
+  // Remove phrases that contain an injury word but aren't about injuries:
+  // negations ("not injured") and football talk ("lines up out wide").
+  const notInjuryPhrases = [
+    "not injured", "no injury", "no injuries", "not out",
+    "out wide", "out route", "out of the slot", "out of the backfield",
+    "out-snap", "out snap", "shut out", "shutout",
+  ];
+  for (const phrase of notInjuryPhrases) {
     text = text.split(phrase).join(" ");
   }
 
@@ -531,6 +536,9 @@ function runTests() {
   test("'first' is not 'ir'", detectInjuryStatus("first game vs. rival") === "healthy");
   test("'healthy scratch' is out", detectInjuryStatus("healthy scratch last week") === "out");
   test("empty note is healthy", detectInjuryStatus("") === "healthy");
+  test("'lines up out wide' is healthy", detectInjuryStatus("lines up out wide") === "healthy");
+  test("'runs out of the slot' is healthy", detectInjuryStatus("runs out of the slot vs. zone") === "healthy");
+  test("football phrase + real injury is still out", detectInjuryStatus("plays out wide but ruled out") === "out");
 
   // 29. Stronger player is out -> pick the other one and say why.
   const outBoom = { name: "Boom/Bust WR", note: "ruled out" };

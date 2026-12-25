@@ -264,6 +264,52 @@ button:focus-visible {
   font-weight: 600;
 }
 
+/* ---------- Quick tag chips (Ticket 8) ---------- */
+/* flex-wrap: wrap lets chips flow onto a second line on narrow phones
+   instead of pushing the page sideways. */
+.tag-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: -4px;  /* tuck the chips up close to the note box */
+}
+
+.tag {
+  font-size: 0.8rem;
+  font-weight: 500;
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;  /* pill shape */
+  background: #fff;
+  color: var(--muted);
+}
+
+.tag:hover {
+  background: #eff6ff;
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+/* Amber for "Questionable". */
+.tag-questionable {
+  border-color: #fcd34d;
+}
+.tag-questionable:hover {
+  background: #fffbeb;
+  border-color: #f59e0b;
+  color: #92400e;
+}
+
+/* Red for "Out / Injured". */
+.tag-out {
+  border-color: var(--error-border);
+}
+.tag-out:hover {
+  background: var(--error-bg);
+  border-color: #ef4444;
+  color: var(--error-text);
+}
+
 /* ---------- Range bar (Ticket 7) ---------- */
 .range {
   margin: 12px 0 4px;

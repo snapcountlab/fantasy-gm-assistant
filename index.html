@@ -39,6 +39,14 @@
             Matchup note (optional)
             <input type="text" id="note-A" maxlength="120" placeholder="e.g. Facing a top-5 run defense">
           </label>
+          <!-- Quick tags: click one to add it to the note above.
+               data-player says which player's note box it belongs to. -->
+          <div class="tag-row">
+            <button type="button" class="tag" data-player="A">Good matchup</button>
+            <button type="button" class="tag" data-player="A">Tough matchup</button>
+            <button type="button" class="tag tag-questionable" data-player="A">Questionable</button>
+            <button type="button" class="tag tag-out" data-player="A">Out / Injured</button>
+          </div>
         </fieldset>
 
         <!-- Player B: same three inputs, ids end in "-B". -->
@@ -56,6 +64,14 @@
             Matchup note (optional)
             <input type="text" id="note-B" maxlength="120" placeholder="e.g. Deep threat vs. weak secondary">
           </label>
+          <!-- Quick tags: click one to add it to the note above.
+               data-player says which player's note box it belongs to. -->
+          <div class="tag-row">
+            <button type="button" class="tag" data-player="B">Good matchup</button>
+            <button type="button" class="tag" data-player="B">Tough matchup</button>
+            <button type="button" class="tag tag-questionable" data-player="B">Questionable</button>
+            <button type="button" class="tag tag-out" data-player="B">Out / Injured</button>
+          </div>
         </fieldset>
       </div>
 

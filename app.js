@@ -845,6 +845,38 @@ function clearAll() {
   document.getElementById("name-A").focus();
 }
 
+// Ticket 8: adds a quick tag (like "Questionable") to one player's note.
+// Keeps whatever the user already typed, adds ", " between items, and
+// skips the tag if it's already in the note.
+function addTagToNote(letter, tag) {
+  const input = document.getElementById("note-" + letter);
+  const current = input.value.trim();
+
+  // Split the note into its comma-separated parts and compare in lowercase,
+  // so "questionable" and "Questionable" count as the same tag.
+  const parts = current.split(",").map((part) => part.trim().toLowerCase());
+  if (parts.includes(tag.toLowerCase())) {
+    return; // already there, nothing to do
+  }
+
+  const updated = current === "" ? tag : current + ", " + tag;
+
+  // Respect the box's maxlength (120). Setting .value from code skips that
+  // limit, so we check it ourselves instead of making the note too long.
+  if (updated.length > input.maxLength) {
+    return;
+  }
+  input.value = updated;
+}
+
+// Connect every tag button to addTagToNote. Each button knows its player
+// from data-player ("A" or "B") and its tag from its own text.
+for (const button of document.querySelectorAll(".tag")) {
+  button.addEventListener("click", () => {
+    addTagToNote(button.dataset.player, button.textContent.trim());
+  });
+}
+
 // Connect the buttons to the functions above.
 // addEventListener means "when this button is clicked, run this function".
 document.getElementById("compare-button").addEventListener("click", comparePlayers);

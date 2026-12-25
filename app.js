@@ -235,6 +235,85 @@ function describeConsistency(winner, loser, floorsTied) {
   return "Both players are equally consistent (scores swing by " + wSwing + " points a week).";
 }
 
+// ---------------------------------------------------------------------------
+// Ticket 6: injury-aware matchup notes
+// Reads the user's own matchup note for injury words. This still invents no
+// facts: it only reacts to what the user typed.
+// ---------------------------------------------------------------------------
+
+// True if "word" appears in "text" as a whole word.
+// \b means "word boundary", so "out" matches "ruled out" but NOT "about",
+// "route" or "breakout", and "ir" matches "on IR" but NOT "first".
+function hasWord(text, word) {
+  return new RegExp("\\b" + word + "\\b").test(text);
+}
+
+// Returns "out", "questionable" or "healthy" based on a matchup note.
+function detectInjuryStatus(note) {
+  let text = note.toLowerCase().trim();
+
+  // "Healthy scratch" is NFL slang for a player who is healthy but NOT
+  // playing, so it means out, even though it contains the word "healthy".
+  if (text.includes("healthy scratch")) {
+    return "out";
+  }
+
+  // If the note says the player is fine, trust that first.
+  // e.g. "was questionable, now cleared" or "healthy after bye".
+  if (hasWord(text, "healthy") || hasWord(text, "cleared")) {
+    return "healthy";
+  }
+
+  // Remove negated phrases so "not injured" doesn't match "injured".
+  const negations = ["not injured", "no injury", "no injuries", "not out"];
+  for (const phrase of negations) {
+    text = text.split(phrase).join(" ");
+  }
+
+  // Check "out" words before "questionable" words, because out is worse.
+  const outWords = ["out", "ir", "inactive", "injured"];
+  for (const word of outWords) {
+    if (hasWord(text, word)) {
+      return "out";
+    }
+  }
+
+  const questionableWords = ["questionable", "gtd", "game-time", "game time", "limited", "banged up"];
+  for (const word of questionableWords) {
+    if (hasWord(text, word)) {
+      return "questionable";
+    }
+  }
+
+  return "healthy";
+}
+
+// Builds the verdict when exactly one player is flagged as out.
+// "available" and "outPlayer" each look like { player, stats }.
+function injuryVerdict(available, outPlayer, statsPick, goalText) {
+  const name = available.player.name;
+  const sentences = [
+    goalText + " Start " + name + ".",
+    "Your matchup note flags " + outPlayer.player.name + " as out or injured, so " +
+      name + " is the only safe start.",
+  ];
+
+  // Be honest about what the numbers alone would have said.
+  if (statsPick !== null && statsPick.winner === outPlayer) {
+    sentences.push("That's true even though " + outPlayer.player.name +
+      "'s past numbers were stronger for this goal.");
+  } else {
+    sentences.push(name + " was also the better pick on the numbers.");
+  }
+  return sentences;
+}
+
+// The heads-up sentence for a recommended player who might not play.
+function questionableWarning(name) {
+  return "Heads up: your note says " + name + " is questionable or limited, " +
+    "so double-check their status before kickoff.";
+}
+
 // Main verdict function. Returns 2-4 sentences as one string.
 // goal is "floor" or "ceiling" (the value of the radio button).
 function generateVerdict(playerA, playerB, statsA, statsB, goal) {
@@ -242,7 +321,30 @@ function generateVerdict(playerA, playerB, statsA, statsB, goal) {
   const b = { player: playerB, stats: statsB };
   const goalText = goal === "floor" ? "Need a safe floor?" : "Need a boom ceiling?";
 
+  // Ticket 6: check both notes for injuries BEFORE trusting the stats,
+  // because a great player who isn't playing scores 0.
+  const statusA = detectInjuryStatus(playerA.note);
+  const statusB = detectInjuryStatus(playerB.note);
+
   const result = pickWinner(a, b, goal);
+
+  // Both out: don't pick one, point the user to waivers instead.
+  if (statusA === "out" && statusB === "out") {
+    return goalText + " Your notes flag both " + playerA.name + " and " + playerB.name +
+      " as out or injured, so neither is a safe start. Look for a healthy option on waivers instead.";
+  }
+
+  // Exactly one out: recommend the other player, whatever the stats say.
+  if (statusA === "out" || statusB === "out") {
+    const available = statusA === "out" ? b : a;
+    const outPlayer = statusA === "out" ? a : b;
+    const sentences = injuryVerdict(available, outPlayer, result, goalText);
+    const availableStatus = statusA === "out" ? statusB : statusA;
+    if (availableStatus === "questionable") {
+      sentences.push(questionableWarning(available.player.name));
+    }
+    return sentences.join(" ");
+  }
 
   // Identical numbers: be honest instead of pretending one is better.
   if (result === null) {
@@ -262,9 +364,13 @@ function generateVerdict(playerA, playerB, statsA, statsB, goal) {
     sentences.push(describeConsistency(result.winner, result.loser, floorsTied));
   }
 
-  // Mention the winner's matchup note if they gave one. We just repeat what
-  // the user typed. We don't try to judge it, because we have no data on it.
-  if (result.winner.player.note !== "") {
+  // Ticket 6: if the pick might not play, warn instead of echoing the note.
+  const winnerStatus = result.winner === a ? statusA : statusB;
+  if (winnerStatus === "questionable") {
+    sentences.push(questionableWarning(result.winner.player.name));
+  } else if (result.winner.player.note !== "") {
+    // Mention the winner's matchup note if they gave one. We just repeat what
+    // the user typed. We don't try to judge it, because we have no data on it.
     sentences.push("Your matchup note for " + result.winner.player.name + ": \"" +
       result.winner.player.note + "\".");
   }
@@ -414,6 +520,40 @@ function runTests() {
 
   // 19. Numbers are quoted with 2 decimals.
   test("verdict uses 2 decimals", floorVerdict.includes("11.80") && floorVerdict.includes("4.20"), floorVerdict);
+
+  // 20-28. Injury detection (Ticket 6).
+  test("'ruled out' is out", detectInjuryStatus("Ruled OUT with ankle") === "out");
+  test("'on IR' is out", detectInjuryStatus("placed on IR") === "out");
+  test("'GTD' is questionable", detectInjuryStatus("GTD - hamstring") === "questionable");
+  test("'not injured' is healthy", detectInjuryStatus("not injured, full practice") === "healthy");
+  test("'cleared' beats questionable", detectInjuryStatus("was questionable, now cleared") === "healthy");
+  test("'about'/'route' are not 'out'", detectInjuryStatus("about 8 targets, great route runner") === "healthy");
+  test("'first' is not 'ir'", detectInjuryStatus("first game vs. rival") === "healthy");
+  test("'healthy scratch' is out", detectInjuryStatus("healthy scratch last week") === "out");
+  test("empty note is healthy", detectInjuryStatus("") === "healthy");
+
+  // 29. Stronger player is out -> pick the other one and say why.
+  const outBoom = { name: "Boom/Bust WR", note: "ruled out" };
+  const outVerdict = generateVerdict(steady, outBoom, steadyStats, boomStats, "ceiling");
+  test(
+    "out player is never recommended",
+    outVerdict.includes("Start Steady RB") && outVerdict.includes("even though Boom/Bust WR"),
+    outVerdict
+  );
+
+  // 30. Both out -> no pick, suggest waivers.
+  const outSteady = { name: "Steady RB", note: "on IR" };
+  const bothOut = generateVerdict(outSteady, outBoom, steadyStats, boomStats, "floor");
+  test("both out suggests waivers", bothOut.includes("waivers") && !bothOut.includes("Start"), bothOut);
+
+  // 31. Questionable winner keeps the pick but gets a heads-up.
+  const gtdSteady = { name: "Steady RB", note: "GTD" };
+  const gtdVerdict = generateVerdict(gtdSteady, boom, steadyStats, boomStats, "floor");
+  test(
+    "questionable winner gets a heads-up",
+    gtdVerdict.includes("Start Steady RB") && gtdVerdict.includes("before kickoff"),
+    gtdVerdict
+  );
 
   console.log("--- " + passed + " of " + total + " tests passed ---");
   return passed === total;

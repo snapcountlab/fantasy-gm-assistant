@@ -242,8 +242,8 @@ function describeConsistency(winner, loser, floorsTied) {
 // ---------------------------------------------------------------------------
 
 // True if "word" appears in "text" as a whole word.
-// \b means "word boundary", so "out" matches "ruled out" but NOT "about",
-// "route" or "breakout", and "ir" matches "on IR" but NOT "first".
+// \b means "word boundary", so "ir" matches "on IR" but NOT "first",
+// and "injured" matches "injured ankle" but NOT "uninjured".
 function hasWord(text, word) {
   return new RegExp("\\b" + word + "\\b").test(text);
 }
@@ -264,19 +264,18 @@ function detectInjuryStatus(note) {
     return "healthy";
   }
 
-  // Remove phrases that contain an injury word but aren't about injuries:
-  // negations ("not injured") and football talk ("lines up out wide").
-  const notInjuryPhrases = [
-    "not injured", "no injury", "no injuries", "not out",
-    "out wide", "out route", "out of the slot", "out of the backfield",
-    "out-snap", "out snap", "shut out", "shutout",
-  ];
+  // Remove negated phrases so "not injured" doesn't match "injured".
+  const notInjuryPhrases = ["not injured", "no injury", "no injuries"];
   for (const phrase of notInjuryPhrases) {
     text = text.split(phrase).join(" ");
   }
 
   // Check "out" words before "questionable" words, because out is worse.
-  const outWords = ["out", "ir", "inactive", "injured"];
+  // The plain word "out" is NOT on this list on purpose: in football talk it
+  // shows up all the time ("out wide", "out route", "shut out"), so it
+  // caused false alarms. The "Out / Injured" tag still works, because it
+  // contains "injured".
+  const outWords = ["ir", "inactive", "injured"];
   for (const word of outWords) {
     if (hasWord(text, word)) {
       return "out";
@@ -527,7 +526,8 @@ function runTests() {
   test("verdict uses 2 decimals", floorVerdict.includes("11.80") && floorVerdict.includes("4.20"), floorVerdict);
 
   // 20-28. Injury detection (Ticket 6).
-  test("'ruled out' is out", detectInjuryStatus("Ruled OUT with ankle") === "out");
+  test("'Out / Injured' tag is out", detectInjuryStatus("Deep threat, Out / Injured") === "out");
+  test("typed 'out' alone is ignored", detectInjuryStatus("ruled out, goes out wide") === "healthy");
   test("'on IR' is out", detectInjuryStatus("placed on IR") === "out");
   test("'GTD' is questionable", detectInjuryStatus("GTD - hamstring") === "questionable");
   test("'not injured' is healthy", detectInjuryStatus("not injured, full practice") === "healthy");
@@ -538,10 +538,10 @@ function runTests() {
   test("empty note is healthy", detectInjuryStatus("") === "healthy");
   test("'lines up out wide' is healthy", detectInjuryStatus("lines up out wide") === "healthy");
   test("'runs out of the slot' is healthy", detectInjuryStatus("runs out of the slot vs. zone") === "healthy");
-  test("football phrase + real injury is still out", detectInjuryStatus("plays out wide but ruled out") === "out");
+  test("football phrase + real injury is still out", detectInjuryStatus("plays out wide, injured ankle") === "out");
 
   // 29. Stronger player is out -> pick the other one and say why.
-  const outBoom = { name: "Boom/Bust WR", note: "ruled out" };
+  const outBoom = { name: "Boom/Bust WR", note: "Out / Injured" };
   const outVerdict = generateVerdict(steady, outBoom, steadyStats, boomStats, "ceiling");
   test(
     "out player is never recommended",

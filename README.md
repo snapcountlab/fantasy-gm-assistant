@@ -27,8 +27,22 @@ Fantasy GM Assistant helps fantasy football managers decide between two players,
 ## Tech Stack
 
 - Plain **HTML**, **CSS** and **vanilla JavaScript**: just `index.html`, `style.css` and `app.js`.
-- No frameworks, no build tools, no external APIs and no API keys.
+- No frameworks and no build tools.
 - Hosted free on **GitHub Pages**.
+- Optional AI Breakdown through a **Cloudflare Worker** (`worker.js`).
+
+## Architecture (V2.0)
+
+```
+Browser (GitHub Pages)                Cloudflare Worker               AI provider
+index.html + app.js  --stats JSON-->  worker.js (holds API key)  -->  (Gemini by default)
+                     <--breakdown---                             <--
+```
+
+- **All math and the main verdict run in your browser**, in `app.js`. They work even if the AI is down.
+- **Get AI Breakdown** sends only the numbers `app.js` already calculated, plus your notes, to the Worker.
+- **The Worker** keeps the API key as a Cloudflare secret, so it is never in this repo. It checks the request, tells the AI to stick strictly to the provided numbers, and sends back a short explanation.
+- If the AI fails or takes more than 12 seconds, the site shows a friendly message, and the rule-based verdict still stands.
 
 ### Running the tests
 
@@ -41,5 +55,5 @@ See [CHANGELOG.md](CHANGELOG.md) for everything built so far, ticket by ticket.
 ## Future Roadmap
 
 - **V1.5:** a visual floor-to-ceiling range bar, quick matchup/injury tags, and a percentile-based floor for longer score histories.
-- **V2.0:** an AI analyst layer that turns the calculated stats and matchup notes into a sharper breakdown, run through a serverless function so the API key stays hidden.
+- **V2.0 (done):** an AI analyst layer that turns the calculated stats and matchup notes into a sharper breakdown, through a Cloudflare Worker so the API key stays hidden.
 - **V3.0:** multi-player trades (2-for-2, 3-for-1), roster and bye-week awareness, optional read-only league import, and shareable comparison cards.

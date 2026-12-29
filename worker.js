@@ -25,8 +25,10 @@
 const AI_ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions";
 const AI_MODEL = "gemini-3.8-flash"; // check Google AI Studio for current model names
 
-// Give up on the AI after this many milliseconds, so the user isn't left waiting.
-const AI_TIMEOUT_MS = 15000;
+// Give up on the AI after this many milliseconds. This must be SHORTER than
+// the website's 12-second timeout in app.js, so the Worker can still send back
+// a clean error (and log the reason) before the browser gives up.
+const AI_TIMEOUT_MS = 10000;
 
 // Websites allowed to call this Worker from a browser.
 // The localhost entries are only for testing on your own computer. To lock it
@@ -160,8 +162,14 @@ async function askAI(payload, apiKey) {
     },
     body: JSON.stringify({
       model: AI_MODEL,
-      max_tokens: 300,   // ~3-4 sentences; also caps cost
+      // Room for the model's hidden "thinking" plus 3-4 sentences.
+      // Also caps cost.
+      max_tokens: 1024,
       temperature: 0.3,  // low = sticks closely to the facts
+      // Gemini 3 models "think" before answering, which can take many seconds.
+      // "minimal" keeps that short so the answer comes back fast.
+      // If you switch to a provider that doesn't support this, delete this line.
+      reasoning_effort: "minimal",
       messages: [
         { role: "system", content: SYSTEM_PROMPT },
         { role: "user", content: "Explain this comparison:\n" + JSON.stringify(payload, null, 2) },

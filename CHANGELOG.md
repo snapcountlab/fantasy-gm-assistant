@@ -18,6 +18,7 @@ Everything built in Fantasy GM Assistant, newest version first. Each entry links
 - The Worker now asks Gemini for `reasoning_effort: "minimal"` (less hidden "thinking" time) and allows 1024 tokens.
 - The Worker's own timeout is now 10 seconds, shorter than the site's 12, so it can send back a clean error and log the reason.
 - Follow-up: the provider rejected `"minimal"` within 0.2 seconds, so the Worker now uses `"low"`. Errors now log the provider's own message, and the 502 response includes `upstreamStatus` (for example 400 or 429) for easier debugging.
+- Follow-up 2: even on "low", `gemini-3.8-flash` took over 10 seconds. Switched to Google's fastest model, `gemini-3.5-flash-lite`, and removed the `reasoning_effort` setting.
 
 ### Ticket 9: AI Breakdown button with a mock response
 - A **Get AI Breakdown** button appears under the verdict after a comparison.

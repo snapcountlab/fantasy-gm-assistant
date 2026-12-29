@@ -11,6 +11,15 @@ Everything built in Fantasy GM Assistant, newest version first. Each entry links
 - Loading state ("Thinking...", button disabled), a friendly error message if it fails, and the button always comes back.
 - The AI answer is cleared on Clear, on an error, or when a new comparison runs, including if one starts while the AI is still "thinking".
 
+### Ticket 10: Cloudflare Worker AI proxy (`worker.js`)
+- A standalone Cloudflare Worker that receives the payload from `buildAIPayload` and asks an AI model to explain it. The website isn't connected to it yet.
+- The API key is read only from the Cloudflare secret `AI_API_KEY` and is never in the code.
+- CORS is limited to `snapcountlab.github.io`, plus localhost for testing. `OPTIONS` preflight returns 204, and requests from other websites get 403.
+- Every field is validated (400 on bad JSON or missing data), and long text is trimmed before it reaches the AI.
+- A strict "grounded" system prompt: 3–4 sentences, only the provided numbers and notes, it respects Out / Injured, agrees with the rule-based pick, and treats notes as data rather than instructions.
+- Uses an OpenAI-compatible endpoint, Gemini by default. Switching providers means changing 2 constants.
+- 15-second timeout. Any upstream failure returns a clean 502 so the site can fall back to the rule-based verdict.
+
 ### Fix: mock AI answer follows the goal
 - Found in QA: on Boom Ceiling, the demo still praised the steady player while the verdict picked Boom/Bust.
 - Sentence 2 now focuses on the higher floor for Safe Floor and the higher ceiling for Boom Ceiling. Sentence 3 names the verdict's actual pick.

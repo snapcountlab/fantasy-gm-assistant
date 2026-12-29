@@ -11,6 +11,11 @@ Everything built in Fantasy GM Assistant, newest version first. Each entry links
 - Loading state ("Thinking...", button disabled), a friendly error message if it fails, and the button always comes back.
 - The AI answer is cleared on Clear, on an error, or when a new comparison runs, including if one starts while the AI is still "thinking".
 
+### Fix: mock AI answer follows the goal
+- Found in QA: on Boom Ceiling, the demo still praised the steady player while the verdict picked Boom/Bust.
+- Sentence 2 now focuses on the higher floor for Safe Floor and the higher ceiling for Boom Ceiling. Sentence 3 names the verdict's actual pick.
+- The payload now includes `recommendedPlayer`, the verdict's pick or `null`, so the real AI in Ticket 10 gets it too.
+
 ## V1.5: Smarter Context & UX (December 25, 2026)
 
 ### Ticket 6: Injury-aware matchup notes ([#9](https://github.com/snapcountlab/fantasy-gm-assistant/pull/9))

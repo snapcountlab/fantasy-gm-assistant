@@ -580,6 +580,7 @@ function runTests() {
       payload.baselineVerdict === floorVerdict,
     payload
   );
+  test("AI payload knows the verdict's pick", payload.recommendedPlayer === "Steady RB", payload);
 
   console.log("--- " + passed + " of " + total + " tests passed ---");
   return passed === total;
@@ -917,6 +918,12 @@ function buildAIPayload(playerA, playerB, statsA, statsB, goal, baselineVerdict)
   return {
     goal: goal, // "floor" or "ceiling"
     baselineVerdict: baselineVerdict,
+    // Which player the rule-based verdict picked, or null if it picked
+    // neither (too close to call, or both out). We find it by checking
+    // which name follows "Start " in the verdict sentence.
+    recommendedPlayer: [playerA, playerB]
+      .map((player) => player.name)
+      .find((name) => baselineVerdict.includes("Start " + name + ".")) || null,
     players: [playerA, playerB].map((player, i) => {
       const stats = i === 0 ? statsA : statsB;
       return {
@@ -945,23 +952,45 @@ async function fetchAIBreakdown(payload) {
   await new Promise((resolve) => setTimeout(resolve, 600));
 
   const [a, b] = payload.players;
-  const steadier = a.stats.stdDev <= b.stats.stdDev ? a : b;
   const goalText = payload.goal === "floor" ? "a safe floor" : "a boom ceiling";
 
-  // The third sentence depends on injuries, because those override stats.
-  const outPlayer = payload.players.find((p) => p.injuryStatus === "out");
-  const closing = outPlayer
-    ? "Since your note marks " + outPlayer.name + " as out, the numbers matter less than availability, which matches the verdict above."
-    : "For " + goalText + ", that range-versus-consistency trade-off is exactly what the verdict above is weighing.";
-
-  return (
+  // Sentence 1: the plain facts for both players.
+  const facts =
     a.name + " has averaged " + round2(a.stats.average) + " points (range " +
     round2(a.stats.floor) + " to " + round2(a.stats.ceiling) + "), while " +
     b.name + " has averaged " + round2(b.stats.average) + " (range " +
-    round2(b.stats.floor) + " to " + round2(b.stats.ceiling) + "). " +
-    steadier.name + " is the more predictable of the two, swinging about " +
-    round2(steadier.stats.stdDev) + " points a week. " + closing
-  );
+    round2(b.stats.floor) + " to " + round2(b.stats.ceiling) + ").";
+
+  // Sentence 2: focus on the number that matters for the user's goal.
+  let focus;
+  if (payload.goal === "floor") {
+    const safer = a.stats.floor >= b.stats.floor ? a : b;
+    const other = safer === a ? b : a;
+    focus = safer.name + " has the safer floor: their worst week was " +
+      round2(safer.stats.floor) + " vs. " + round2(other.stats.floor) +
+      ", and they swing about " + round2(safer.stats.stdDev) + " points a week.";
+  } else {
+    const boomier = a.stats.ceiling >= b.stats.ceiling ? a : b;
+    const other = boomier === a ? b : a;
+    focus = boomier.name + " has the bigger upside: their best week was " +
+      round2(boomier.stats.ceiling) + " vs. " + round2(other.stats.ceiling) +
+      ", even though they swing about " + round2(boomier.stats.stdDev) + " points a week.";
+  }
+
+  // Sentence 3: tie back to the rule-based pick. Injuries come first,
+  // because a player who isn't playing scores 0.
+  const outPlayer = payload.players.find((p) => p.injuryStatus === "out");
+  let closing;
+  if (payload.recommendedPlayer === null) {
+    closing = "The verdict above doesn't pick either player, so trust the matchup or look elsewhere.";
+  } else if (outPlayer) {
+    closing = "But your note marks " + outPlayer.name + " as out, so availability beats the numbers and the verdict picks " +
+      payload.recommendedPlayer + ".";
+  } else {
+    closing = "That's why the verdict above picks " + payload.recommendedPlayer + " for " + goalText + ".";
+  }
+
+  return facts + " " + focus + " " + closing;
 }
 
 // Empties the AI box and resets the button.

@@ -23,7 +23,9 @@
 // and set AI_API_KEY to that provider's key.
 // Default: Google Gemini's OpenAI-compatible endpoint.
 const AI_ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions";
-const AI_MODEL = "gemini-3.8-flash"; // check Google AI Studio for current model names
+// "flash-lite" models are Google's fastest. The bigger gemini-3.8-flash
+// took over 10 seconds to answer, which is too slow for a button click.
+const AI_MODEL = "gemini-3.5-flash-lite"; // check Google AI Studio for current model names
 
 // Give up on the AI after this many milliseconds. This must be SHORTER than
 // the website's 12-second timeout in app.js, so the Worker can still send back
@@ -166,11 +168,8 @@ async function askAI(payload, apiKey) {
       // Also caps cost.
       max_tokens: 1024,
       temperature: 0.3,  // low = sticks closely to the facts
-      // Gemini 3 models "think" before answering, which can take many seconds.
-      // "low" keeps that short so the answer comes back fast. (Not every model
-      // accepts every level; "minimal" was rejected by ours.)
-      // If you switch to a provider that doesn't support this, delete this line.
-      reasoning_effort: "low",
+      // (No reasoning_effort setting: the flash-lite model is already fast,
+      // and not every model accepts every value.)
       messages: [
         { role: "system", content: SYSTEM_PROMPT },
         { role: "user", content: "Explain this comparison:\n" + JSON.stringify(payload, null, 2) },

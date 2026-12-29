@@ -2,7 +2,16 @@
 
 Everything built in Fantasy GM Assistant, newest version first. Each entry links to the pull request (PR) that added it.
 
-## V2.0: AI Analyst Layer (in progress)
+## V2.0: AI Analyst Layer (December 28, 2026)
+
+**Architecture:** the GitHub Pages frontend does all the math and the rule-based verdict in the browser. **Get AI Breakdown** sends those exact numbers to a Cloudflare Worker, which holds the AI key as a secret and asks the AI for a grounded explanation. The key is never in the public code.
+
+### Ticket 11: Connect the site to the live Worker
+- `fetchAIBreakdown` now makes a real `fetch` POST to the Worker (`AI_PROXY_URL`) in place of the 600ms mock.
+- A 12-second `AbortController` timeout means the button never gets stuck on "Thinking...".
+- Any network error, timeout, non-200 status or empty answer shows the friendly fallback, and the rule-based verdict stays valid.
+- The box title is now "AI Breakdown" (no more "demo").
+- README has a new Architecture section.
 
 ### Ticket 9: AI Breakdown button with a mock response
 - A **Get AI Breakdown** button appears under the verdict after a comparison.

@@ -3,6 +3,13 @@
 // Every number shown to the user is calculated here in plain JavaScript,
 // so the app can never "make up" a stat.
 
+// V2.0: address of our Cloudflare Worker, which holds the AI key safely.
+// This URL is public on purpose. It is NOT a secret; the key stays inside Cloudflare.
+const AI_PROXY_URL = "https://fantasy-gm-proxy.arhamkamdar45.workers.dev";
+
+// Give up on the AI after 12 seconds so the button never hangs.
+const AI_TIMEOUT_MS = 12000;
+
 // The smallest number of valid weeks we need. With only 1 score there is
 // no "spread" to measure, so floor/ceiling/consistency would be meaningless.
 const MIN_WEEKS = 2;
@@ -896,11 +903,10 @@ for (const button of document.querySelectorAll(".tag")) {
 }
 
 // ---------------------------------------------------------------------------
-// V2.0 (Ticket 9): AI Analyst button, using a MOCK answer for now.
+// V2.0: AI Analyst button.
 // The AI only ever gets numbers our code already calculated, so it can
-// explain them but never has to invent stats. Ticket 10 swaps the mock for
-// a real AI call through a serverless function, so no API key is ever in
-// this public file.
+// explain them but never has to invent stats. The request goes through our
+// Cloudflare Worker (worker.js), so no API key is ever in this public file.
 // ---------------------------------------------------------------------------
 
 // The latest successful comparison, packaged for the AI. null = nothing yet.
@@ -943,54 +949,41 @@ function buildAIPayload(playerA, playerB, statsA, statsB, goal, baselineVerdict)
   };
 }
 
-// TEMPORARY stand-in for a real AI. It waits 600ms (like a network call)
-// and then returns 3 sentences built only from the payload's numbers.
+// Sends the payload to our Cloudflare Worker, which asks the real AI and
+// sends back { breakdown: "..." }. The API key lives only in the Worker,
+// never in this file.
 // "async" means it returns a Promise: the answer arrives later, and the
 // code that calls it uses "await" to wait for it without freezing the page.
+// If anything goes wrong, it THROWS, and getAIBreakdown's try/catch shows
+// the friendly fallback message.
 async function fetchAIBreakdown(payload) {
-  // A Promise that finishes after 600ms: a fake "network delay".
-  await new Promise((resolve) => setTimeout(resolve, 600));
+  // AbortController lets us cancel the request. We cancel it after
+  // AI_TIMEOUT_MS so the page never gets stuck on "Thinking...".
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), AI_TIMEOUT_MS);
 
-  const [a, b] = payload.players;
-  const goalText = payload.goal === "floor" ? "a safe floor" : "a boom ceiling";
+  try {
+    const response = await fetch(AI_PROXY_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+      signal: controller.signal,
+    });
 
-  // Sentence 1: the plain facts for both players.
-  const facts =
-    a.name + " has averaged " + round2(a.stats.average) + " points (range " +
-    round2(a.stats.floor) + " to " + round2(a.stats.ceiling) + "), while " +
-    b.name + " has averaged " + round2(b.stats.average) + " (range " +
-    round2(b.stats.floor) + " to " + round2(b.stats.ceiling) + ").";
+    // response.ok is true only for success codes (200-299).
+    if (!response.ok) {
+      throw new Error("AI proxy returned status " + response.status);
+    }
 
-  // Sentence 2: focus on the number that matters for the user's goal.
-  let focus;
-  if (payload.goal === "floor") {
-    const safer = a.stats.floor >= b.stats.floor ? a : b;
-    const other = safer === a ? b : a;
-    focus = safer.name + " has the safer floor: their worst week was " +
-      round2(safer.stats.floor) + " vs. " + round2(other.stats.floor) +
-      ", and they swing about " + round2(safer.stats.stdDev) + " points a week.";
-  } else {
-    const boomier = a.stats.ceiling >= b.stats.ceiling ? a : b;
-    const other = boomier === a ? b : a;
-    focus = boomier.name + " has the bigger upside: their best week was " +
-      round2(boomier.stats.ceiling) + " vs. " + round2(other.stats.ceiling) +
-      ", even though they swing about " + round2(boomier.stats.stdDev) + " points a week.";
+    const data = await response.json();
+    if (typeof data.breakdown !== "string" || data.breakdown.trim() === "") {
+      throw new Error("AI proxy sent back an empty breakdown");
+    }
+    return data.breakdown.trim();
+  } finally {
+    // Always stop the timer, whether we succeeded or failed.
+    clearTimeout(timer);
   }
-
-  // Sentence 3: tie back to the rule-based pick. Injuries come first,
-  // because a player who isn't playing scores 0.
-  const outPlayer = payload.players.find((p) => p.injuryStatus === "out");
-  let closing;
-  if (payload.recommendedPlayer === null) {
-    closing = "The verdict above doesn't pick either player, so trust the matchup or look elsewhere.";
-  } else if (outPlayer) {
-    closing = "But your note marks " + outPlayer.name + " as out, so availability beats the numbers and the verdict picks " +
-      payload.recommendedPlayer + ".";
-  } else {
-    closing = "That's why the verdict above picks " + payload.recommendedPlayer + " for " + goalText + ".";
-  }
-
-  return facts + " " + focus + " " + closing;
 }
 
 // Empties the AI box and resets the button.
@@ -1022,7 +1015,7 @@ async function getAIBreakdown() {
       return; // results changed while we waited; drop this old answer
     }
     box.replaceChildren(
-      makeElement("h2", "AI Breakdown (demo)"),
+      makeElement("h2", "AI Breakdown"),
       makeElement("p", answer)
     );
   } catch (error) {

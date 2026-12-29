@@ -2,6 +2,15 @@
 
 Everything built in Fantasy GM Assistant, newest version first. Each entry links to the pull request (PR) that added it.
 
+## V2.0: AI Analyst Layer (in progress)
+
+### Ticket 9: AI Breakdown button with a mock response
+- A **Get AI Breakdown** button appears under the verdict after a comparison.
+- `buildAIPayload` packages the exact calculated stats, notes, injury status, goal and rule-based verdict into one object, ready to send to a serverless function in Ticket 10.
+- `fetchAIBreakdown` is a **mock** for now. It waits 600ms and returns 3 sentences built only from the payload's numbers. There are no API keys and no network calls.
+- Loading state ("Thinking...", button disabled), a friendly error message if it fails, and the button always comes back.
+- The AI answer is cleared on Clear, on an error, or when a new comparison runs, including if one starts while the AI is still "thinking".
+
 ## V1.5: Smarter Context & UX (December 25, 2026)
 
 ### Ticket 6: Injury-aware matchup notes ([#9](https://github.com/snapcountlab/fantasy-gm-assistant/pull/9))

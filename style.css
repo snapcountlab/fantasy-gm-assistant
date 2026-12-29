@@ -239,6 +239,47 @@ button:focus-visible {
   display: none;
 }
 
+/* ---------- AI breakdown (V2.0) ----------
+   Indigo instead of blue, with a dashed edge, so it's clearly separate
+   from (and less official than) the rule-based verdict. */
+.button-ai {
+  background: #fff;
+  color: #4338ca;
+  border-color: #a5b4fc;
+  margin-bottom: 12px;
+}
+.button-ai:hover {
+  background: #eef2ff;
+  border-color: #6366f1;
+}
+/* Faded, "not allowed" cursor while the AI is thinking. */
+.button-ai:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+#ai-verdict {
+  background: #eef2ff;              /* light indigo */
+  border: 1px dashed #a5b4fc;
+  border-left: 6px solid #6366f1;
+  border-radius: var(--radius);
+  padding: 14px 20px;
+  margin-bottom: 20px;
+  overflow-wrap: anywhere;          /* wraps long names on phones */
+}
+
+#ai-verdict h2 {
+  color: #4338ca;
+}
+
+#ai-verdict p {
+  margin: 0;
+}
+
+#ai-verdict:empty {
+  display: none;
+}
+
 /* ---------- Result cards ---------- */
 #player-stats > p {
   color: var(--muted);

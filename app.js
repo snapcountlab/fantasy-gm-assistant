@@ -570,6 +570,17 @@ function runTests() {
   test("scale: no range is centered, not NaN", percentOnScale(10, 10, 10) === 50);
   test("scale: negative scores work", percentOnScale(0, -10, 10) === 50);
 
+  // AI payload (V2.0): exact numbers and the injury tag are packaged.
+  const payload = buildAIPayload(gtdSteady, outBoom, steadyStats, boomStats, "floor", floorVerdict);
+  test(
+    "AI payload carries exact stats and injury status",
+    payload.players[0].stats.floor === steadyStats.floor &&
+      payload.players[0].injuryStatus === "questionable" &&
+      payload.players[1].injuryStatus === "out" &&
+      payload.baselineVerdict === floorVerdict,
+    payload
+  );
+
   console.log("--- " + passed + " of " + total + " tests passed ---");
   return passed === total;
 }
@@ -634,6 +645,7 @@ function readGoalValue() {
 function clearResults() {
   document.getElementById("verdict").replaceChildren();
   document.getElementById("player-stats").replaceChildren();
+  clearAI(); // V2.0: an old AI answer must never sit under new results
 }
 
 // Small helper: creates an element with some text inside it.
@@ -794,11 +806,16 @@ function comparePlayers() {
   clearResults(); // remove the previous comparison first
 
   // The verdict goes first so the answer is the first thing you see.
+  const goalValue = readGoalValue();
+  const verdictText = generateVerdict(playerA, playerB, resultA.stats, resultB.stats, goalValue);
   const verdict = document.getElementById("verdict");
   verdict.appendChild(makeElement("h2", "Analyst Verdict"));
-  verdict.appendChild(
-    makeElement("p", generateVerdict(playerA, playerB, resultA.stats, resultB.stats, readGoalValue()))
-  );
+  verdict.appendChild(makeElement("p", verdictText));
+
+  // V2.0: remember this comparison so the AI button can explain it later,
+  // then show the button.
+  lastPayload = buildAIPayload(playerA, playerB, resultA.stats, resultB.stats, goalValue, verdictText);
+  document.getElementById("ai-btn").hidden = false;
 
   // Then the numbers behind it, so the user can check the verdict.
   const stats = document.getElementById("player-stats");
@@ -877,8 +894,128 @@ for (const button of document.querySelectorAll(".tag")) {
   });
 }
 
+// ---------------------------------------------------------------------------
+// V2.0 (Ticket 9): AI Analyst button, using a MOCK answer for now.
+// The AI only ever gets numbers our code already calculated, so it can
+// explain them but never has to invent stats. Ticket 10 swaps the mock for
+// a real AI call through a serverless function, so no API key is ever in
+// this public file.
+// ---------------------------------------------------------------------------
+
+// The latest successful comparison, packaged for the AI. null = nothing yet.
+let lastPayload = null;
+
+// Goes up by 1 every time results are cleared. If an AI answer comes back
+// after the user already started a new comparison, its number won't match,
+// so we throw that old answer away instead of showing it under new results.
+let aiRequestId = 0;
+
+// Packages everything the AI needs into one plain object, which becomes
+// JSON when we send it in Ticket 10. Only facts we calculated or the user
+// typed. Nothing made up.
+function buildAIPayload(playerA, playerB, statsA, statsB, goal, baselineVerdict) {
+  return {
+    goal: goal, // "floor" or "ceiling"
+    baselineVerdict: baselineVerdict,
+    players: [playerA, playerB].map((player, i) => {
+      const stats = i === 0 ? statsA : statsB;
+      return {
+        name: player.name,
+        note: player.note,
+        injuryStatus: detectInjuryStatus(player.note),
+        stats: {
+          count: stats.count,
+          average: stats.average,
+          floor: stats.floor,
+          ceiling: stats.ceiling,
+          stdDev: stats.stdDev,
+          cv: stats.cv,
+        },
+      };
+    }),
+  };
+}
+
+// TEMPORARY stand-in for a real AI. It waits 600ms (like a network call)
+// and then returns 3 sentences built only from the payload's numbers.
+// "async" means it returns a Promise: the answer arrives later, and the
+// code that calls it uses "await" to wait for it without freezing the page.
+async function fetchAIBreakdown(payload) {
+  // A Promise that finishes after 600ms: a fake "network delay".
+  await new Promise((resolve) => setTimeout(resolve, 600));
+
+  const [a, b] = payload.players;
+  const steadier = a.stats.stdDev <= b.stats.stdDev ? a : b;
+  const goalText = payload.goal === "floor" ? "a safe floor" : "a boom ceiling";
+
+  // The third sentence depends on injuries, because those override stats.
+  const outPlayer = payload.players.find((p) => p.injuryStatus === "out");
+  const closing = outPlayer
+    ? "Since your note marks " + outPlayer.name + " as out, the numbers matter less than availability, which matches the verdict above."
+    : "For " + goalText + ", that range-versus-consistency trade-off is exactly what the verdict above is weighing.";
+
+  return (
+    a.name + " has averaged " + round2(a.stats.average) + " points (range " +
+    round2(a.stats.floor) + " to " + round2(a.stats.ceiling) + "), while " +
+    b.name + " has averaged " + round2(b.stats.average) + " (range " +
+    round2(b.stats.floor) + " to " + round2(b.stats.ceiling) + "). " +
+    steadier.name + " is the more predictable of the two, swinging about " +
+    round2(steadier.stats.stdDev) + " points a week. " + closing
+  );
+}
+
+// Empties the AI box and resets the button.
+function clearAI() {
+  aiRequestId++; // any answer still on its way is now out of date
+  document.getElementById("ai-verdict").replaceChildren();
+  const button = document.getElementById("ai-btn");
+  button.disabled = false;
+  button.hidden = true;
+}
+
+// Runs when "Get AI Breakdown" is clicked.
+async function getAIBreakdown() {
+  if (lastPayload === null) {
+    return; // nothing to explain yet
+  }
+
+  const button = document.getElementById("ai-btn");
+  const box = document.getElementById("ai-verdict");
+  const myId = aiRequestId;
+
+  // Loading state: block double-clicks and show we're working.
+  button.disabled = true;
+  box.replaceChildren(makeElement("p", "Thinking..."));
+
+  try {
+    const answer = await fetchAIBreakdown(lastPayload);
+    if (myId !== aiRequestId) {
+      return; // results changed while we waited; drop this old answer
+    }
+    box.replaceChildren(
+      makeElement("h2", "AI Breakdown (demo)"),
+      makeElement("p", answer)
+    );
+  } catch (error) {
+    if (myId !== aiRequestId) {
+      return;
+    }
+    // Something went wrong. The rule-based verdict is still right there.
+    box.replaceChildren(
+      makeElement("p", "Sorry, the AI breakdown isn't available right now. " +
+        "The rule-based verdict above is still valid.")
+    );
+  } finally {
+    // "finally" runs whether it worked or failed, so the button always comes back.
+    if (myId === aiRequestId) {
+      button.disabled = false;
+    }
+  }
+}
+
 // Connect the buttons to the functions above.
 // addEventListener means "when this button is clicked, run this function".
 document.getElementById("compare-button").addEventListener("click", comparePlayers);
 document.getElementById("example-button").addEventListener("click", tryExample);
 document.getElementById("clear-button").addEventListener("click", clearAll);
+document.getElementById("ai-btn").addEventListener("click", getAIBreakdown);

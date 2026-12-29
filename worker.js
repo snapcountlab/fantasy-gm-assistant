@@ -167,9 +167,10 @@ async function askAI(payload, apiKey) {
       max_tokens: 1024,
       temperature: 0.3,  // low = sticks closely to the facts
       // Gemini 3 models "think" before answering, which can take many seconds.
-      // "minimal" keeps that short so the answer comes back fast.
+      // "low" keeps that short so the answer comes back fast. (Not every model
+      // accepts every level; "minimal" was rejected by ours.)
       // If you switch to a provider that doesn't support this, delete this line.
-      reasoning_effort: "minimal",
+      reasoning_effort: "low",
       messages: [
         { role: "system", content: SYSTEM_PROMPT },
         { role: "user", content: "Explain this comparison:\n" + JSON.stringify(payload, null, 2) },
@@ -180,7 +181,12 @@ async function askAI(payload, apiKey) {
   });
 
   if (!response.ok) {
-    throw new Error("AI provider returned status " + response.status);
+    // Read the provider's explanation so it shows up in Cloudflare's logs.
+    // Only the first 300 characters, to keep logs tidy.
+    const details = (await response.text()).slice(0, 300);
+    const error = new Error("AI provider returned status " + response.status + ": " + details);
+    error.upstreamStatus = response.status;
+    throw error;
   }
 
   const data = await response.json();
@@ -243,8 +249,13 @@ export default {
     } catch (error) {
       // Log details for you (visible in Cloudflare's logs), but don't send
       // them to the browser.
-      console.error("AI request failed:", error);
-      return jsonResponse(request, 502, { error: "The AI service is unavailable right now." });
+      console.error("AI request failed:", error.message);
+      // The provider's status code (like 400 or 429) helps with debugging and
+      // isn't secret, so we include it. The full details stay in the logs.
+      return jsonResponse(request, 502, {
+        error: "The AI service is unavailable right now.",
+        upstreamStatus: error.upstreamStatus || null,
+      });
     }
   },
 };

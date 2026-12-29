@@ -101,6 +101,11 @@
       <div id="results">
         <!-- The recommendation goes on top so you see the answer first. -->
         <div id="verdict"></div>
+        <!-- V2.0: optional AI breakdown. "hidden" keeps the button out of
+             sight until there's a comparison to explain; app.js shows it. -->
+        <button type="button" id="ai-btn" class="button-ai" hidden>Get AI Breakdown</button>
+        <!-- aria-live="polite" makes screen readers read the answer when it appears. -->
+        <div id="ai-verdict" aria-live="polite"></div>
         <!-- The numbers the verdict is based on. -->
         <div id="player-stats"></div>
       </div>
